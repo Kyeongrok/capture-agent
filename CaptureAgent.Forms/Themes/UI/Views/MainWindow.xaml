@@ -100,9 +100,22 @@
                                     Padding="0"
                                     Background="Transparent"
                                     BorderThickness="0"
+                                    Command="{Binding OpenSaveFolderCommand}"
                                     Foreground="#7A7A80"
-                                    ToolTip="폴더">
+                                    ToolTip="저장 폴더 열기">
                                     <TextBlock FontSize="14" Text="📁" />
+                                </Button>
+                                <Button
+                                    Width="32"
+                                    Height="32"
+                                    Margin="0,0,8,0"
+                                    Padding="0"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Command="{Binding MakePdfCommand}"
+                                    Foreground="#7A7A80"
+                                    ToolTip="폴더의 이미지를 PDF로 만들기">
+                                    <TextBlock FontSize="14" Text="📄" />
                                 </Button>
                                 <Button
                                     Width="32"
@@ -416,7 +429,9 @@
                                     VerticalAlignment="Center"
                                     FontSize="12"
                                     Foreground="#9A9AA0"
-                                    Text="사각형 영역을 지정하세요." />
+                                    Text="{Binding StatusMessage}"
+                                    TextTrimming="CharacterEllipsis"
+                                    ToolTip="{Binding StatusMessage}" />
                             </StackPanel>
 
                             <!--  현재 크기  -->
