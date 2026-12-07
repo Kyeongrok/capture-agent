@@ -156,7 +156,20 @@ public partial class ResizableRegionWindow : Window
         // 버튼 이벤트
         if (_controlBar?.Child is StackPanel stackPanel)
         {
-            var buttons = stackPanel.Children.OfType<Button>().ToList();
+            if (FindName("OpenFolderButton") is Button openFolderButton)
+            {
+                openFolderButton.Click += OpenFolderButton_Click;
+            }
+
+            if (FindName("MakePdfButton") is Button makePdfButton)
+            {
+                makePdfButton.Click += MakePdfButton_Click;
+            }
+
+            // 이름 없는 버튼: 캡춰 / 매크로 / 닫기 순서
+            var buttons = stackPanel.Children.OfType<Button>()
+                .Where(b => string.IsNullOrEmpty(b.Name))
+                .ToList();
             if (buttons.Count >= 3)
             {
                 // 캡춰 버튼 (첫 번째)
@@ -409,8 +422,7 @@ public partial class ResizableRegionWindow : Window
                 // 파일 저장
                 var timestamp = System.DateTime.Now.ToString("yyyyMMdd_HHmmss");
                 fileName = $"capture_{timestamp}.png";
-                var desktopPath = System.Environment.GetFolderPath(System.Environment.SpecialFolder.Desktop);
-                var filePath = System.IO.Path.Combine(desktopPath, fileName);
+                var filePath = System.IO.Path.Combine(SaveDirectory, fileName);
 
                 bitmap.Save(filePath, System.Drawing.Imaging.ImageFormat.Png);
                 System.Diagnostics.Debug.WriteLine($"캡춰 저장됨: {filePath}");
@@ -437,6 +449,97 @@ public partial class ResizableRegionWindow : Window
         }
     }
 
+    /// <summary>
+    /// 이번 실행에서 캡처 파일을 저장할 폴더 경로. 바탕화면 아래 실행 시각 이름(yyyyMMdd_HHmmss)의 폴더다.
+    /// 앱을 실행할 때마다 새 폴더를 쓰고, 처음 쓸 때 경로를 정한다.
+    /// </summary>
+    private static readonly System.Lazy<string> SaveDirectoryPath = new(() => System.IO.Path.Combine(
+        System.Environment.GetFolderPath(System.Environment.SpecialFolder.Desktop),
+        System.DateTime.Now.ToString("yyyyMMdd_HHmmss")));
+
+    /// <summary>캡처 저장 폴더. 없으면 만든다.</summary>
+    private static string SaveDirectory
+    {
+        get
+        {
+            var path = SaveDirectoryPath.Value;
+            System.IO.Directory.CreateDirectory(path);
+            return path;
+        }
+    }
+
+    // 폴더 버튼: 캡처가 저장되는 폴더를 탐색기로 연다.
+    private void OpenFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"\"{SaveDirectory}\"",
+                UseShellExecute = true
+            });
+        }
+        catch (System.Exception ex)
+        {
+            if (_filePathDisplay != null)
+            {
+                _filePathDisplay.Text = $"폴더 열기 오류: {ex.Message}";
+                _filePathDisplay.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(244, 67, 54));
+            }
+        }
+    }
+
+    // PDF 버튼: 폴더를 고르면 그 폴더의 이미지를 파일 이름 순으로 PDF 한 파일로 만든다.
+    private async void MakePdfButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "PDF로 만들 이미지 폴더 선택",
+            InitialDirectory = SaveDirectory
+        };
+
+        // 이 창은 Topmost 전체화면 오버레이라 대화상자가 뒤로 숨지 않게 owner로 지정한다.
+        if (dialog.ShowDialog(this) != true) return;
+
+        var directory = dialog.FolderName;
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        SetFileStatus("PDF 만드는 중...", System.Windows.Media.Color.FromRgb(176, 176, 176));
+
+        try
+        {
+            var pdfService = AppServices.GetRequired<CaptureAgent.Main.Services.IImagePdfService>();
+            var pdfPath = await Task.Run(() => pdfService.CreatePdfFromDirectory(directory));
+
+            if (pdfPath == null)
+            {
+                SetFileStatus("폴더에 이미지가 없습니다", System.Windows.Media.Color.FromRgb(244, 67, 54));
+            }
+            else
+            {
+                SetFileStatus($"PDF 저장됨: {System.IO.Path.GetFileName(pdfPath)}", System.Windows.Media.Color.FromRgb(76, 175, 80));
+                if (_filePathDisplay != null) _filePathDisplay.ToolTip = pdfPath;
+            }
+        }
+        catch (System.Exception ex)
+        {
+            SetFileStatus($"PDF 오류: {ex.Message}", System.Windows.Media.Color.FromRgb(244, 67, 54));
+            System.Diagnostics.Debug.WriteLine($"PDF 오류: {ex}");
+        }
+        finally
+        {
+            button.IsEnabled = true;
+        }
+    }
+
+    private void SetFileStatus(string text, System.Windows.Media.Color color)
+    {
+        if (_filePathDisplay == null) return;
+        _filePathDisplay.Text = text;
+        _filePathDisplay.Foreground = new System.Windows.Media.SolidColorBrush(color);
+    }
+
     // 매크로 버튼: 마우스 위치/딜레이 지정 창을 띄운다.
     // 창은 고정 위치로 떠 있고, "실행" 시 닫히지 않은 채 [좌표 클릭 → 딜레이 대기 → 캡춰] 만 수행한다.
     private void MacroButton_Click(object sender, RoutedEventArgs e)
@@ -457,7 +560,7 @@ public partial class ResizableRegionWindow : Window
             for (int i = 1; i <= total; i++)
             {
                 token.ThrowIfCancellationRequested();
-                macroWindow.SetStatus($"실행 중... ({i}/{total})");
+                macroWindow.SetStatus($"실행 중... ({i}/{total}) — Ctrl+Alt: 중지");
 
                 // 1) 설정된 좌표 클릭
                 mouseService.ClickMouse(macroWindow.PositionX, macroWindow.PositionY, 100);

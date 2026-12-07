@@ -11,6 +11,13 @@ public partial class MacroConfigWindow : Window
     private int _countdownRemaining;
     private System.Threading.CancellationTokenSource? _cts;
     private bool _isRunning;
+    private DispatcherTimer? _stopKeyTimer;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+
+    private const int VK_CONTROL = 0x11;
+    private const int VK_MENU = 0x12; // Alt
 
     /// <summary>실행 중 반복 루프를 취소하기 위한 토큰.</summary>
     public System.Threading.CancellationToken RunToken => _cts?.Token ?? System.Threading.CancellationToken.None;
@@ -54,6 +61,44 @@ public partial class MacroConfigWindow : Window
         PickPositionButton.Click += PickPositionButton_Click;
         ConfirmButton.Click += ConfirmButton_Click;
         CancelButton.Click += (s, e) => Close();
+        Closed += (s, e) => StopStopKeyWatch();
+    }
+
+    /// <summary>
+    /// 실행 중에는 다른 창이 포커스를 가지므로 키 이벤트를 받을 수 없다.
+    /// 그래서 짧은 주기로 Ctrl+Alt가 함께 눌렸는지 전역 키 상태를 읽어 중지시킨다.
+    /// </summary>
+    private void StartStopKeyWatch()
+    {
+        StopStopKeyWatch();
+        _stopKeyTimer = new DispatcherTimer { Interval = System.TimeSpan.FromMilliseconds(50) };
+        _stopKeyTimer.Tick += (s, e) =>
+        {
+            bool ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+            bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+            if (ctrl && alt)
+            {
+                RequestStop();
+            }
+        };
+        _stopKeyTimer.Start();
+    }
+
+    private void StopStopKeyWatch()
+    {
+        _stopKeyTimer?.Stop();
+        _stopKeyTimer = null;
+    }
+
+    /// <summary>실행 중인 반복 루프를 취소한다.</summary>
+    private void RequestStop()
+    {
+        if (!_isRunning || _cts == null || _cts.IsCancellationRequested) return;
+
+        StopStopKeyWatch();
+        _cts.Cancel();
+        ConfirmButton.Content = "중지 중...";
+        ConfirmButton.IsEnabled = false;
     }
 
     /// <summary>실행 결과 등 상태 메시지를 창 안에 표시한다.</summary>
@@ -104,9 +149,7 @@ public partial class MacroConfigWindow : Window
         // 실행 중이면 "중지" 동작: 반복 루프를 취소한다.
         if (_isRunning)
         {
-            _cts?.Cancel();
-            ConfirmButton.Content = "중지 중...";
-            ConfirmButton.IsEnabled = false;
+            RequestStop();
             return;
         }
 
@@ -144,6 +187,10 @@ public partial class MacroConfigWindow : Window
         ConfirmButton.Background = new System.Windows.Media.SolidColorBrush(
             System.Windows.Media.Color.FromRgb(229, 57, 53)); // 빨강
 
+        // 실행 중 Ctrl+Alt를 누르면 중지한다.
+        StartStopKeyWatch();
+        SetStatus("실행 중... (Ctrl+Alt: 중지)");
+
         // 창을 닫지 않고 실행만 요청한다. (창 위치 유지)
         RunRequested?.Invoke(this, EventArgs.Empty);
     }
@@ -152,6 +199,7 @@ public partial class MacroConfigWindow : Window
     public void EndRun()
     {
         _isRunning = false;
+        StopStopKeyWatch();
         _cts?.Dispose();
         _cts = null;
         ConfirmButton.Content = "실행";

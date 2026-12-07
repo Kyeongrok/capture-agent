@@ -48,6 +48,7 @@ public class App : Application
         services.AddSingleton<IImageSaveService, ImageSaveService>();
         services.AddSingleton<IHistoryService, HistoryService>();
         services.AddSingleton<IMacroService, MacroService>();
+        services.AddSingleton<IImagePdfService, ImagePdfService>();
 
         // ViewModels
         services.AddSingleton<RegionViewModel>();

@@ -43,6 +43,28 @@
                         Margin="8,0"
                         Background="#555" />
                     <Button
+                        x:Name="OpenFolderButton"
+                        Width="28"
+                        Height="28"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="#E0E0E0"
+                        ToolTip="저장 폴더 열기">
+                        <TextBlock FontSize="14" Text="📁" />
+                    </Button>
+                    <Button
+                        x:Name="MakePdfButton"
+                        Width="28"
+                        Height="28"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="#E0E0E0"
+                        ToolTip="폴더의 이미지를 PDF로 만들기">
+                        <TextBlock FontSize="14" Text="📄" />
+                    </Button>
+                    <Button
                         Width="28"
                         Height="28"
                         Padding="0"
